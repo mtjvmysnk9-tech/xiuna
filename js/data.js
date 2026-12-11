@@ -1,0 +1,283 @@
+const CATEGORIES = [
+  { id: 'shoe', name: '鞋', hint: '开胶 · 断底 · 拉链', icon: 'shoe' },
+  { id: 'clothing', name: '衣服箱包', hint: '改裤脚 · 换拉链 · 补洞', icon: 'hanger' },
+  { id: 'umbrella', name: '雨伞', hint: '断骨 · 开线 · 收不拢', icon: 'umbrella' },
+  { id: 'bike', name: '自行车 / 电瓶车', hint: '补胎 · 刹车 · 换电瓶', icon: 'bike' },
+  { id: 'lock', name: '门锁 / 钥匙', hint: '开锁 · 换锁芯 · 配钥匙', icon: 'key' },
+  { id: 'other', name: '其他小修', hint: '先打电话问问师傅', icon: 'tool' }
+];
+
+const CATEGORY_TAGS = {
+  shoe: ['修鞋', '换鞋底'],
+  clothing: ['缝纫', '改衣', '拉链', '裤脚'],
+  umbrella: ['修伞'],
+  bike: ['修车', '补胎', '换电瓶', '电瓶车'],
+  lock: ['开锁', '换锁芯', '配钥匙'],
+  other: []
+};
+
+const VENDORS = [
+  {
+    id: 'barber',
+    name: '殷行便民理发亭',
+    sub: '街道便民服务亭 · 理发',
+    plaqueId: 'YH-022',
+    address: '包头路 995 号旁 · 小商品市场隔壁',
+    area: '殷行街道',
+    phone: '13701924839',
+    operator: '张福齐',
+    hoursText: '上午 07:30–11:30 / 下午 13:30–17:00',
+    ranges: [[450, 690], [810, 1020]],
+    tags: ['理发', '修假发套', '修面', '焗油'],
+    services: ['理发 10 元起', '修假发套', '修面', '焗油', '出售中草药焗油膏'],
+    priceNote: '理发 10 元起',
+    note: '牌面信息：每月 15 号下午，残疾人理发免费。',
+    intro: '殷行街道便民服务亭，牌面登记经营人张福齐。除了理发，也修假发套、修面、焗油。',
+    photo: 'assets/vendors/barber.jpg',
+    extraPhotos: ['assets/vendors/barber-street.jpg'],
+    distance: 420,
+    official: true
+  },
+  {
+    id: 'locksmith',
+    name: '开锁大王',
+    sub: '开锁 · 换锁 · 配钥匙',
+    plaqueId: '',
+    address: '包头路 955 号 · 小商品市场门口',
+    area: '殷行街道',
+    phone: '15618518110',
+    operator: '',
+    hoursText: '去之前先电话确认',
+    ranges: null,
+    tags: ['开锁', '换锁', '换锁芯', '配钥匙', '指纹锁', '汽车钥匙', '门锁', '上门'],
+    services: ['110 联网开锁', '开锁换锁', '配钥匙 / 指纹锁', '汽车钥匙', '保险柜开锁', '防盗门维修', '可上门'],
+    priceNote: '电话问价',
+    note: '招牌写着“110 联网”，可上门。',
+    intro: '小商品市场门口的开锁摊，110 联网，配钥匙、换锁芯、汽车钥匙都能做，可上门。',
+    photo: 'assets/vendors/locksmith.jpg',
+    extraPhotos: [],
+    distance: 560,
+    official: false
+  },
+  {
+    id: 'hongjie',
+    name: '红姐裁缝',
+    sub: '裁缝 · 窗帘布艺',
+    plaqueId: '',
+    address: '包头路 955 号 · 小商品市场内',
+    area: '殷行街道',
+    phone: '13127529897',
+    operator: '红姐',
+    hoursText: '跟着市场营业时间，去前电话确认',
+    ranges: null,
+    tags: ['缝纫', '改衣', '拉链', '裤脚', '窗帘', '布艺'],
+    services: ['改裤脚', '改衣服', '换拉链', '补缀', '窗帘', '沙发垫 / 椅子套', '飘窗垫 / 榻榻米'],
+    priceNote: '电话问价',
+    note: '招牌同时写着“日高窗帘布艺”。',
+    intro: '市场里的裁缝摊，兼做窗帘布艺。改裤脚、改衣服、换拉链，也能定做沙发垫、飘窗垫。',
+    photo: 'assets/vendors/tailor-hongjie.jpg',
+    extraPhotos: [],
+    distance: 560,
+    official: false
+  },
+  {
+    id: 'bike',
+    name: '中原路路口修车点',
+    sub: '修车 · 换电瓶',
+    plaqueId: 'YH-024',
+    address: '中原路与殷行路路口',
+    area: '殷行街道',
+    phone: '17621425466',
+    operator: '陈德龙',
+    hoursText: '09:00–17:00',
+    ranges: [[540, 1020]],
+    tags: ['修车', '电瓶车', '自行车', '补胎', '换电瓶'],
+    services: ['修理电瓶车', '修理自行车', '补胎', '换电瓶', '换闸线 / 调刹车', '电瓶出售'],
+    priceNote: '补胎等小修以现场报价为准',
+    note: '牌面信息：经营范围“修车等”，有效期至 2025-12-31。',
+    intro: '路口修车点，牌面登记经营人陈德龙。修自行车、电瓶车，也换电瓶。',
+    photo: 'assets/vendors/bike-repair.jpg',
+    extraPhotos: [],
+    distance: 780,
+    official: true
+  },
+  {
+    id: 'lingjiang',
+    name: '市光三村社区服务亭',
+    sub: '开锁 · 修车 · 修鞋修伞',
+    plaqueId: '',
+    address: '嫩江路 892 号 · 市光三村门口',
+    area: '殷行街道',
+    phone: '13621744957',
+    operator: '',
+    hoursText: '去之前先电话确认',
+    ranges: null,
+    tags: ['开锁', '修锁', '换锁芯', '修车', '修伞', '修鞋', '换鞋底', '拉链', '电瓶车', '换电瓶', '配钥匙', '能修的多'],
+    services: ['开锁修锁', '换锁芯', '修车', '修伞', '修鞋 / 换鞋底', '拉链', '修电动车', '换电瓶', '配钥匙'],
+    priceNote: '电话问价',
+    note: '门口红牌列出十多项服务，属于“什么都能问一句”的综合点。',
+    intro: '市光三村门口的社区服务亭，能修的东西比较杂：开锁、修车、修鞋、修伞、修拉链、配钥匙。',
+    photo: 'assets/vendors/community-lingjiang.jpg',
+    extraPhotos: [],
+    distance: 1050,
+    official: false
+  },
+  {
+    id: 'shiguang',
+    name: '市光三村便民服务亭',
+    sub: '修鞋 · 修拉链 · 缝纫',
+    plaqueId: 'YH-001',
+    address: '包头路 518 号 · 市光三村道口',
+    area: '殷行街道',
+    phone: '65054331',
+    operator: '周贤书',
+    hoursText: '09:00–17:00',
+    ranges: [[540, 1020]],
+    tags: ['修鞋', '换鞋底', '拉链', '缝纫'],
+    services: ['修鞋', '修拉链', '缝纫', '换鞋底'],
+    priceNote: '电话问价',
+    note: '牌面信息：经营范围“修鞋、修拉链、缝纫等”。',
+    intro: '市光三村道口的便民服务亭，牌面登记经营人周贤书，主要做修鞋、修拉链、缝纫。',
+    photo: 'assets/vendors/shiguang.jpg',
+    extraPhotos: ['assets/vendors/shiguang-plaque.jpg'],
+    distance: 1300,
+    official: true
+  },
+  {
+    id: 'zhongyuan',
+    name: '中原一村便民服务亭',
+    sub: '修车 · 开锁 · 修鞋修伞',
+    plaqueId: 'YH-023',
+    address: '中原一村出入口',
+    area: '殷行街道',
+    phone: '18721796920',
+    operator: '王恒朝',
+    hoursText: '09:00–17:00',
+    ranges: [[540, 1020]],
+    tags: ['修车', '补胎', '开锁', '拉链', '修鞋', '配钥匙', '修伞', '家电回收', '电瓶车'],
+    services: ['开锁修车', '修拉链', '修鞋', '配钥匙', '修伞', '家电回收'],
+    priceNote: '电话问价',
+    note: '牌面信息：经营范围“修车等”。',
+    intro: '中原一村出入口的服务亭，牌面登记经营人王恒朝。修车、开锁、修鞋、修拉链、修伞、配钥匙。',
+    photo: 'assets/vendors/zhongyuan.jpg',
+    extraPhotos: ['assets/vendors/zhongyuan-plaque.jpg'],
+    distance: 1500,
+    official: true
+  },
+  {
+    id: 'gongnong',
+    name: '工农新村裁缝店',
+    sub: '裁缝 · 干洗',
+    plaqueId: '',
+    address: '工农新村小区入口旁 · 殷行路 310 弄 1 号',
+    area: '殷行街道',
+    phone: '13818596979',
+    operator: '',
+    hoursText: '去之前先电话确认',
+    ranges: null,
+    tags: ['缝纫', '裁缝', '改衣', '拉链', '干洗'],
+    services: ['裁缝', '改衣', '换拉链', '干洗'],
+    priceNote: '电话问价',
+    note: '玻璃门上直接贴着“裁缝 / 干洗”。',
+    intro: '小区入口旁的小裁缝店，兼做干洗。门面不大，改衣、换拉链都能接。',
+    photo: 'assets/vendors/tailor-gongnong.jpg',
+    extraPhotos: [],
+    distance: 1900,
+    official: false
+  }
+];
+
+const SEED_REVIEWS = [
+  { id: 's-barber-1', vendorId: 'barber', name: '张阿姨', rating: 5, date: '2026-11-26', text: '给老伴剪的，手脚轻，10 块钱很实在。', tags: ['价格实在', '手艺好'] },
+  { id: 's-barber-2', vendorId: 'barber', name: '老周', rating: 4, date: '2026-11-12', text: '上午人多要等一会儿，剪得不错。', tags: ['手艺好'] },
+  { id: 's-lock-1', vendorId: 'locksmith', name: '李叔', rating: 5, date: '2026-11-18', text: '钥匙断在锁里，打了电话十几分钟就到，换锁芯也利索。', tags: ['上门快', '讲得清楚'] },
+  { id: 's-lock-2', vendorId: 'locksmith', name: '小赵', rating: 5, date: '2026-12-01', text: '配了把电动车钥匙，立等可取。', tags: ['手艺好'] },
+  { id: 's-hongjie-1', vendorId: 'hongjie', name: '王姐', rating: 5, date: '2026-12-02', text: '两条裤子改短，针脚平整，第二天就取。', tags: ['手艺好'] },
+  { id: 's-hongjie-2', vendorId: 'hongjie', name: '陈阿姨', rating: 4, date: '2026-11-20', text: '换拉链颜色配得挺接近，价格好商量。', tags: ['价格实在'] },
+  { id: 's-bike-1', vendorId: 'bike', name: '小陈', rating: 5, date: '2026-11-20', text: '后胎扎了，补胎 10 块，还顺手调了刹车。', tags: ['价格实在', '手艺好'] },
+  { id: 's-bike-2', vendorId: 'bike', name: '外卖小哥', rating: 4, date: '2026-12-06', text: '换电瓶比店里便宜点，旧电池也回收。', tags: ['价格实在'] },
+  { id: 's-lingjiang-1', vendorId: 'lingjiang', name: '周阿姨', rating: 5, date: '2026-11-08', text: '修鞋底、修伞一起弄，二十几块，师傅很耐心。', tags: ['价格实在', '能修的多'] },
+  { id: 's-lingjiang-2', vendorId: 'lingjiang', name: '孙爷叔', rating: 5, date: '2026-11-30', text: '锁芯坏了当场换好，还教我怎么保养。', tags: ['讲得清楚', '手艺好'] },
+  { id: 's-shiguang-1', vendorId: 'shiguang', name: '刘爷叔', rating: 5, date: '2026-10-30', text: '书包拉链换了，缝得牢，五块钱。', tags: ['价格实在', '手艺好'] },
+  { id: 's-shiguang-2', vendorId: 'shiguang', name: '赵阿姨', rating: 4, date: '2026-11-15', text: '修鞋要等一会儿，老师傅做得细。', tags: ['手艺好'] },
+  { id: 's-zhongyuan-1', vendorId: 'zhongyuan', name: '阿婆', rating: 5, date: '2026-12-05', text: '电瓶车打不着火，师傅一查是线路松了，没乱收费。', tags: ['讲得清楚', '价格实在'] },
+  { id: 's-zhongyuan-2', vendorId: 'zhongyuan', name: '小吴', rating: 5, date: '2026-11-21', text: '自行车链条掉了，两分钟弄好，没收钱。', tags: ['态度好'] },
+  { id: 's-gongnong-1', vendorId: 'gongnong', name: '顾姐', rating: 5, date: '2026-11-22', text: '干洗加改衣，取件准时，衣服熨得挺括。', tags: ['取件准时', '手艺好'] },
+  { id: 's-gongnong-2', vendorId: 'gongnong', name: '钱阿姨', rating: 4, date: '2026-11-09', text: '店面不大，活做得仔细。', tags: ['手艺好'] }
+];
+
+const SAMPLES = [
+  { id: 'sample-shoe', label: '开胶运动鞋', img: 'assets/samples/shoe.jpg', category: 'shoe' },
+  { id: 'sample-umbrella', label: '断骨雨伞', img: 'assets/samples/umbrella.jpg', category: 'umbrella' },
+  { id: 'sample-bike', label: '漏气自行车', img: 'assets/samples/bike.jpg', category: 'bike' }
+];
+
+const DEMO_ANALYSES = {
+  shoe: {
+    item: '运动鞋',
+    headline: '鞋底开胶，先别自己用 502',
+    canFix: true,
+    priceMin: 10,
+    priceMax: 35,
+    confidence: 0.88,
+    advice: '把鞋晾干，先别再穿着走。修鞋摊一般会清掉旧胶再重新压合，开胶面积小的话十几分钟就能弄好；如果整片鞋底老化，师傅会直接告诉你值不值得修。',
+    tags: ['修鞋', '换鞋底']
+  },
+  clothing: {
+    item: '衣物 / 箱包',
+    headline: '拉链、裤脚这类，裁缝店基本都能接',
+    canFix: true,
+    priceMin: 5,
+    priceMax: 35,
+    confidence: 0.82,
+    advice: '换拉链最好把旧拉链头一起带去，方便配同色同型号；改裤脚记得穿平时配的鞋去量，长度才准。',
+    tags: ['缝纫', '拉链', '改衣']
+  },
+  umbrella: {
+    item: '雨伞',
+    headline: '断一两根伞骨，通常还能救',
+    canFix: true,
+    priceMin: 8,
+    priceMax: 25,
+    confidence: 0.8,
+    advice: '先看伞面有没有大面积撕裂。只断伞骨的话，社区服务亭一般都能换；修之前问清价格，超过二十块就要想想值不值。',
+    tags: ['修伞']
+  },
+  bike: {
+    item: '自行车 / 电瓶车',
+    headline: '补胎、调刹车是常规活',
+    canFix: true,
+    priceMin: 5,
+    priceMax: 80,
+    confidence: 0.85,
+    advice: '先确认是轮胎、刹车还是电池的问题。换电瓶价格差别大，问清品牌、容量，以及旧电池能不能折价。',
+    tags: ['修车', '补胎', '换电瓶']
+  },
+  lock: {
+    item: '门锁 / 钥匙',
+    headline: '开锁换芯，先核实身份和价格',
+    canFix: true,
+    priceMin: 30,
+    priceMax: 150,
+    confidence: 0.78,
+    advice: '钥匙断在锁里、门被反锁，找有备案的开锁师傅上门。换锁芯前问清型号和总价，换完记得试一遍备用钥匙。',
+    tags: ['开锁', '换锁芯', '配钥匙']
+  },
+  other: {
+    item: '待确认的小物件',
+    headline: '照片看不太准，建议电话描述一下',
+    canFix: null,
+    priceMin: null,
+    priceMax: null,
+    confidence: 0.45,
+    advice: '把物品拿在手上，说清楚哪里坏了、用了多久。师傅一般听两句就能告诉你值不值得修，免得白跑一趟。',
+    tags: []
+  }
+};
+
+const AI_PRESETS = {
+  qwen: { label: '通义千问', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-vl-max' },
+  openai: { label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+  glm: { label: '智谱 GLM', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4v-flash' },
+  custom: { label: '自定义', baseUrl: '', model: '' }
+};
