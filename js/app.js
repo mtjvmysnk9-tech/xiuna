@@ -350,8 +350,16 @@
   }
 
   function parseAmapLocation(loc) {
+    if (loc && typeof loc === 'object' && Number.isFinite(Number(loc.lng)) && Number.isFinite(Number(loc.lat))) {
+      return [Number(loc.lng), Number(loc.lat)];
+    }
     const m = String(loc || '').match(/^([\d.]+),([\d.]+)$/);
     return m ? [Number(m[1]), Number(m[2])] : null;
+  }
+
+  function amapLocationString(loc) {
+    const pair = parseAmapLocation(loc);
+    return pair ? `${pair[0]},${pair[1]}` : '';
   }
 
   function readAmapCache() {
@@ -408,7 +416,7 @@
           const dist = distanceMeters(anchor, loc);
           if (dist > 1200) return;
           const poiName = String(poi.name || '').replace(/\s+/g, '');
-          if (!poiName || !(poiName.includes(vendorName) || vendorName.includes(poiName))) return;
+          if (!poiName || !poiName.includes(vendorName)) return;
           if (dist < bestDist) {
             best = poi;
             bestDist = dist;
@@ -422,7 +430,7 @@
         resolve({
           name: best.name || '',
           rating: Number.isFinite(ratingNum) && ratingNum > 0 ? Math.round(ratingNum * 10) / 10 : null,
-          location: best.location || ''
+          location: amapLocationString(best.location)
         });
       });
     })).then((data) => {
@@ -444,7 +452,7 @@
       if (!slot.isConnected) return;
       if (!data) {
         slot.hidden = false;
-        slot.innerHTML = '<span class="amap-miss">高德地图暂未收录这家店</span>';
+        slot.innerHTML = '<span class="amap-miss">高德地图没搜到这家店</span>';
         return;
       }
       if (data.rating == null) {
