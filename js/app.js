@@ -5,6 +5,7 @@
   const REVIEWS_KEY = 'xiuna.reviews.v1';
   const RECORDS_KEY = 'xiuna.records.v1';
   const SESSION_KEY = 'xiuna.analysis.v1';
+  const POSITION_KEY = 'xiuna.position.v1';
   const MAX_FILE_MB = 20;
 
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -27,6 +28,11 @@
     sampleRow: $('#sampleRow'),
     quickCats: $('#quickCats'),
     homeVendors: $('#homeVendors'),
+    homeVendorsTitle: $('#homeVendorsTitle'),
+    locCard: $('#locCard'),
+    locTitle: $('#locTitle'),
+    locSub: $('#locSub'),
+    locBtn: $('#locBtn'),
     scanImg: $('#scanImg'),
     scanMode: $('#scanMode'),
     scanTitle: $('#scanTitle'),
@@ -34,6 +40,9 @@
     vendorsSub: $('#vendorsSub'),
     vendorFilters: $('#vendorFilters'),
     vendorsNote: $('#vendorsNote'),
+    vendorsLocBar: $('#vendorsLocBar'),
+    vendorsLocText: $('#vendorsLocText'),
+    vendorsLocBtn: $('#vendorsLocBtn'),
     vendorList: $('#vendorList'),
     recordsList: $('#recordsList'),
     categorySheet: $('#categorySheet'),
@@ -72,7 +81,9 @@
     reviewRating: 0,
     reviewTags: new Set(),
     pendingRecordId: '',
-    overlayCount: 0
+    overlayCount: 0,
+    position: null,
+    locStatus: 'idle'
   };
 
   const ICONS = {
@@ -250,15 +261,29 @@
   }
 
   function allReviewsFor(vendorId) {
-    return [...SEED_REVIEWS, ...getUserReviews()].filter((r) => r.vendorId === vendorId);
+    return getUserReviews().filter((r) => r.vendorId === vendorId);
   }
 
-  function ratingFor(vendorId) {
+  function ratingInfo(vendorId) {
     const reviews = allReviewsFor(vendorId);
-    const prior = 4.7;
-    const priorCount = 6;
+    if (!reviews.length) return { avg: 0, count: 0 };
     const sum = reviews.reduce((acc, r) => acc + Number(r.rating || 0), 0);
-    return (sum + prior * priorCount) / (reviews.length + priorCount);
+    return { avg: sum / reviews.length, count: reviews.length };
+  }
+
+  function distanceMeters(a, b) {
+    const R = 6371000;
+    const rad = (deg) => deg * Math.PI / 180;
+    const dLat = rad(b[1] - a[1]);
+    const dLng = rad(b[0] - a[0]);
+    const h = Math.sin(dLat / 2) ** 2 +
+      Math.cos(rad(a[1])) * Math.cos(rad(b[1])) * Math.sin(dLng / 2) ** 2;
+    return Math.round(2 * R * Math.asin(Math.sqrt(h)));
+  }
+
+  function distanceTo(vendor) {
+    if (!state.position || !vendor.coord) return null;
+    return distanceMeters([state.position.lng, state.position.lat], vendor.coord);
   }
 
   function starString(value) {
@@ -280,18 +305,24 @@
   }
 
   function rankVendors(category) {
+    const byDistanceThenTags = (a, b) => {
+      const da = distanceTo(a);
+      const db = distanceTo(b);
+      if (da != null && db != null && da !== db) return da - db;
+      const tagDiff = b.tags.length - a.tags.length;
+      if (tagDiff) return tagDiff;
+      return a.name.localeCompare(b.name, 'zh-Hans-CN');
+    };
     const list = [...VENDORS];
     if (!category) {
-      return list.sort((a, b) => a.distance - b.distance);
+      return list.sort(byDistanceThenTags);
     }
     if (category === 'other') {
       return list.sort((a, b) => {
         const boostA = a.tags.includes('能修的多') ? 1 : 0;
         const boostB = b.tags.includes('能修的多') ? 1 : 0;
         if (boostA !== boostB) return boostB - boostA;
-        const ratingDiff = ratingFor(b.id) - ratingFor(a.id);
-        if (Math.abs(ratingDiff) > 0.001) return ratingDiff;
-        return a.distance - b.distance;
+        return byDistanceThenTags(a, b);
       });
     }
     const matched = list.filter((v) => matchedTags(v, category).length > 0);
@@ -299,9 +330,7 @@
     return pool.sort((a, b) => {
       const matchDiff = matchedTags(b, category).length - matchedTags(a, category).length;
       if (matchDiff !== 0) return matchDiff;
-      const ratingDiff = ratingFor(b.id) - ratingFor(a.id);
-      if (Math.abs(ratingDiff) > 0.001) return ratingDiff;
-      return a.distance - b.distance;
+      return byDistanceThenTags(a, b);
     });
   }
 
@@ -832,17 +861,29 @@
       <a class="chip" href="#/vendors?cat=${c.id}">${icon(c.icon, 15)}${esc(c.name)}</a>
     `).join('');
 
-    const closest = [...VENDORS].sort((a, b) => a.distance - b.distance).slice(0, 3);
+    if (els.homeVendorsTitle) {
+      els.homeVendorsTitle.textContent = state.position ? '离你近的便民点' : '便民服务点';
+    }
+    const closest = [...VENDORS].sort((a, b) => {
+      const da = distanceTo(a);
+      const db = distanceTo(b);
+      if (da != null && db != null && da !== db) return da - db;
+      return b.tags.length - a.tags.length;
+    }).slice(0, 3);
     els.homeVendors.innerHTML = closest.map((v) => {
       const open = openInfo(v);
+      const rating = ratingInfo(v.id);
+      const dist = distanceTo(v);
       return `
         <a class="mini-card" href="#/vendor/${v.id}">
           <div class="mini-thumb"><img src="${esc(v.photo)}" alt="${esc(v.name)}" loading="lazy"></div>
           <div class="mini-info">
             <h3>${esc(v.name)}</h3>
             <div class="mini-meta">
-              <span class="star-score">★ ${ratingFor(v.id).toFixed(1)}</span>
-              <span>${fmtDist(v.distance)}</span>
+              ${rating.count
+                ? `<span class="star-score">★ ${rating.avg.toFixed(1)}</span><span>${rating.count} 条评价</span>`
+                : '<span class="no-score">暂无评价</span>'}
+              ${dist != null ? `<span>${fmtDist(dist)}</span>` : ''}
               <span>${esc(open.text)}</span>
             </div>
           </div>
@@ -850,6 +891,109 @@
         </a>
       `;
     }).join('');
+    renderLocationCard();
+  }
+
+  /* ---------- location ---------- */
+
+  function renderLocationCard() {
+    if (!els.locCard) return;
+    const located = Boolean(state.position);
+    els.locCard.classList.toggle('located', located);
+    els.locCard.classList.toggle('denied', state.locStatus === 'denied');
+    els.locBtn.hidden = state.locStatus === 'unsupported';
+    els.locBtn.disabled = state.locStatus === 'locating';
+
+    if (state.locStatus === 'locating') {
+      els.locTitle.textContent = '正在获取位置…';
+      els.locSub.textContent = '浏览器如果弹出询问，请点「允许」。';
+      els.locBtn.textContent = '定位中';
+      return;
+    }
+    if (located) {
+      const nearest = [...VENDORS].filter((v) => v.coord)
+        .sort((a, b) => distanceTo(a) - distanceTo(b))[0];
+      els.locTitle.textContent = '已按你的位置排序';
+      els.locSub.textContent = nearest
+        ? `离你最近：${nearest.name}，约 ${fmtDist(distanceTo(nearest))}。距离为直线估算，仅供参考。`
+        : '距离为直线估算，仅供参考。';
+      els.locBtn.textContent = '刷新位置';
+      return;
+    }
+    if (state.locStatus === 'denied') {
+      els.locTitle.textContent = '没有拿到位置';
+      els.locSub.textContent = '不影响浏览和打电话。想看距离，可以在浏览器的站点设置里允许定位，再试一次。';
+      els.locBtn.textContent = '再试一次';
+      return;
+    }
+    if (state.locStatus === 'unsupported') {
+      els.locTitle.textContent = '这个浏览器不支持定位';
+      els.locSub.textContent = '可以先看地址和电话；到店导航在详情页里。';
+      return;
+    }
+    if (state.locStatus === 'error') {
+      els.locTitle.textContent = '暂时没定位成功';
+      els.locSub.textContent = '可能是定位服务没开或信号不好，稍后再试一次。';
+      els.locBtn.textContent = '再试一次';
+      return;
+    }
+    els.locTitle.textContent = '允许获取你的位置吗？';
+    els.locSub.textContent = '用来按离你远近推荐服务点；位置只在本地计算，不上传、不保存。';
+    els.locBtn.textContent = '开启定位';
+  }
+
+  function refreshDistanceViews() {
+    if (state.currentRoute === 'home') renderHome();
+    else if (state.currentRoute === 'vendors') renderVendors(parseHash().params);
+    else if (state.currentRoute === 'vendor') renderVendor(parseHash().parts[1]);
+    else renderLocationCard();
+  }
+
+  function requestLocation() {
+    if (state.locStatus === 'locating') return;
+    if (!navigator.geolocation) {
+      state.locStatus = 'unsupported';
+      renderLocationCard();
+      return;
+    }
+    state.locStatus = 'locating';
+    refreshDistanceViews();
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        state.position = {
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          acc: Math.round(pos.coords.accuracy || 0)
+        };
+        state.locStatus = 'granted';
+        try {
+          sessionStorage.setItem(POSITION_KEY, JSON.stringify(state.position));
+        } catch (e) { /* 隐私模式下可能写不进去 */ }
+        refreshDistanceViews();
+      },
+      (err) => {
+        state.locStatus = err && err.code === 1 ? 'denied' : 'error';
+        refreshDistanceViews();
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  }
+
+  function restorePosition() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(POSITION_KEY) || 'null');
+      if (saved && Number.isFinite(saved.lat) && Number.isFinite(saved.lng)) {
+        state.position = { lat: saved.lat, lng: saved.lng, acc: saved.acc || 0 };
+        state.locStatus = 'granted';
+      }
+    } catch (e) { /* 忽略损坏的缓存 */ }
+  }
+
+  function autoLocateIfGranted() {
+    if (state.position || !navigator.permissions || !navigator.permissions.query) return;
+    navigator.permissions.query({ name: 'geolocation' }).then((status) => {
+      if (status.state === 'granted') requestLocation();
+    }).catch(() => {});
   }
 
   /* ---------- render: result ---------- */
@@ -984,6 +1128,27 @@
     const category = catParam && CATEGORIES.some((c) => c.id === catParam) ? catParam : '';
     const list = rankVendors(category);
 
+    if (els.vendorsLocBar) {
+      els.vendorsLocBar.classList.toggle('located', Boolean(state.position));
+      els.vendorsLocBtn.hidden = state.locStatus === 'unsupported';
+      els.vendorsLocBtn.disabled = state.locStatus === 'locating';
+      if (state.locStatus === 'locating') {
+        els.vendorsLocText.textContent = '正在获取位置…';
+        els.vendorsLocBtn.textContent = '定位中';
+      } else if (state.position) {
+        els.vendorsLocText.textContent = '已定位 · 按离你远近排序';
+        els.vendorsLocBtn.textContent = '刷新';
+      } else if (state.locStatus === 'denied' || state.locStatus === 'error') {
+        els.vendorsLocText.textContent = '没有拿到位置 · 可以再试一次';
+        els.vendorsLocBtn.textContent = '再试一次';
+      } else if (state.locStatus === 'unsupported') {
+        els.vendorsLocText.textContent = '这个浏览器不支持定位';
+      } else {
+        els.vendorsLocText.textContent = '开启定位，按离你远近排序';
+        els.vendorsLocBtn.textContent = '开启定位';
+      }
+    }
+
     els.vendorFilters.innerHTML = [
       `<a class="chip ${category ? '' : 'active'}" href="#/vendors">全部</a>`,
       ...CATEGORIES.map((c) => `<a class="chip ${category === c.id ? 'active' : ''}" href="#/vendors?cat=${c.id}">${esc(c.name)}</a>`)
@@ -994,19 +1159,27 @@
       if (category === 'other') {
         els.vendorsNote.textContent = '没有完全对口的标签，先按综合便民点推荐。打电话时直接说是什么坏了，师傅会告诉你能不能修。';
       } else if (list.some((v) => matchedTags(v, category).length)) {
-        els.vendorsNote.textContent = `匹配依据只有服务标签，再参考评分和距离，不做复杂推荐。`;
+        els.vendorsNote.textContent = state.position
+          ? '匹配依据只有服务标签，再按离你远近排序；不做复杂推荐。'
+          : '匹配依据只有服务标签；开启定位后可按离你远近排序。';
       } else {
         els.vendorsNote.textContent = '附近暂时没有明确匹配的标签，先列出综合便民点，建议电话问一句。';
       }
     } else {
-      els.vendorsSub.textContent = `殷行街道 · 共 ${VENDORS.length} 个点`;
-      els.vendorsNote.textContent = '按距离排序。信息来自 2026 年 12 月实地收集，去之前先电话确认。';
+      els.vendorsSub.textContent = state.position
+        ? `殷行街道 · 共 ${VENDORS.length} 个点 · 已按距离排序`
+        : `殷行街道 · 共 ${VENDORS.length} 个点`;
+      els.vendorsNote.textContent = state.position
+        ? '距离按登记地址直线估算，可能有几百米误差；信息来自 2026 年 12 月实地收集，去之前先电话确认。'
+        : '开启定位后会按离你远近排序。信息来自 2026 年 12 月实地收集，去之前先电话确认。';
     }
 
     els.vendorList.innerHTML = list.map((v, index) => {
       const matches = category ? matchedTags(v, category) : [];
       const isTop = index === 0 && category && matches.length > 0;
       const open = openInfo(v);
+      const rating = ratingInfo(v.id);
+      const dist = distanceTo(v);
       const ordered = Array.from(new Set([...matches, ...v.tags])).slice(0, 4);
       return `
         <article class="vendor-card">
@@ -1021,9 +1194,10 @@
                 <span class="open-state ${open.cls}">${esc(open.text)}</span>
               </div>
               <div class="vendor-meta">
-                <span class="star-score">★ ${ratingFor(v.id).toFixed(1)}</span>
-                <span>${allReviewsFor(v.id).length} 条评价</span>
-                <span>${fmtDist(v.distance)} · 步行约 ${walkMin(v.distance)} 分钟</span>
+                ${rating.count
+                  ? `<span class="star-score">★ ${rating.avg.toFixed(1)}</span><span>${rating.count} 条评价</span>`
+                  : '<span class="no-score">暂无评价</span>'}
+                ${dist != null ? `<span>${fmtDist(dist)} · 步行约 ${walkMin(dist)} 分钟</span>` : ''}
               </div>
               <div class="tag-row">
                 ${ordered.map((t) => `<span class="tag ${matches.includes(t) ? 'matched' : ''}">${esc(t)}</span>`).join('')}
@@ -1048,10 +1222,13 @@
       return;
     }
     const reviews = allReviewsFor(vendor.id).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
-    const rating = ratingFor(vendor.id);
+    const rating = ratingInfo(vendor.id);
+    const dist = distanceTo(vendor);
     const open = openInfo(vendor);
     const record = latestRecordForVendor(vendor.id);
     const extraPhotos = vendor.extraPhotos || [];
+    const amapUrl = (keyword) =>
+      `https://uri.amap.com/search?keyword=${encodeURIComponent(keyword)}&city=${encodeURIComponent('上海')}&src=xiuna&callnative=1`;
 
     const progress = (() => {
       if (!record) return '';
@@ -1093,7 +1270,7 @@
         <div class="review-head">
           <div class="avatar">${esc((r.name || '邻')[0])}</div>
           <div>
-            <strong>${esc(r.name || '邻居')}${r.mine ? '<span class="mine-badge">我的</span>' : (r.seed ? '<span class="seed-badge">示例</span>' : '')}</strong>
+            <strong>${esc(r.name || '邻居')}${r.mine ? '<span class="mine-badge">我的</span>' : ''}</strong>
             <time>${formatDate(r.date)}</time>
           </div>
           <div class="review-stars">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</div>
@@ -1122,8 +1299,9 @@
         <h1>${esc(vendor.name)}</h1>
         <p class="vendor-sub">${esc(vendor.sub)}</p>
         <div class="detail-meta">
-          <span class="big-star">★ ${rating.toFixed(1)}</span>
-          <span>${reviews.length} 条评价</span>
+          ${rating.count
+            ? `<span class="big-star">★ ${rating.avg.toFixed(1)}</span><span>${rating.count} 条评价</span>`
+            : '<span class="no-score">暂无邻里评价</span>'}
           <span class="open-state ${open.cls}">${esc(open.text)}</span>
         </div>
         <div class="tag-row">
@@ -1133,11 +1311,20 @@
         <div class="info-card">
           <div class="info-row">
             <span class="info-icon">${icon('pin', 18)}</span>
-            <div><strong>地址</strong><p>${esc(vendor.address)}${vendor.operator ? `<span class="sub">登记经营人：${esc(vendor.operator)}</span>` : ''}</p></div>
+            <div>
+              <strong>地址</strong>
+              <p>${esc(vendor.address)}${vendor.operator ? `<span class="sub">登记经营人：${esc(vendor.operator)}</span>` : ''}
+                <a class="text-link" href="${esc(amapUrl(vendor.mapQuery || vendor.address))}" target="_blank" rel="noopener">在高德地图查找 / 导航 ${icon('arrow', 14)}</a>
+              </p>
+            </div>
           </div>
           <div class="info-row">
             <span class="info-icon">${icon('clock', 18)}</span>
-            <div><strong>时间</strong><p>${esc(vendor.hoursText)}<span class="sub">距你约 ${fmtDist(vendor.distance)}，步行约 ${walkMin(vendor.distance)} 分钟（演示参考）</span></p></div>
+            <div><strong>时间</strong><p>${esc(vendor.hoursText)}<span class="sub">${
+              dist != null
+                ? `距你约 ${fmtDist(dist)}，步行约 ${walkMin(dist)} 分钟（直线估算，按登记地址标定）`
+                : '开启定位后可看距离；地址来自实地收集'
+            }</span></p></div>
           </div>
           <div class="info-row">
             <span class="info-icon">${icon('phone', 18)}</span>
@@ -1173,12 +1360,18 @@
           <h2>邻居怎么说</h2>
           <a href="#/review/${vendor.id}">写评价</a>
         </div>
-        <div class="rating-summary">
-          <div class="big-score">${rating.toFixed(1)}</div>
-          <div>
-            <div class="stars">${starString(rating)}</div>
-            <div class="rating-copy">${reviews.length} 条评价 · 含示例数据</div>
+        ${rating.count ? `
+          <div class="rating-summary">
+            <div class="big-score">${rating.avg.toFixed(1)}</div>
+            <div>
+              <div class="stars">${starString(rating.avg)}</div>
+              <div class="rating-copy">${rating.count} 条评价 · 全部来自站内邻居</div>
+            </div>
           </div>
+        ` : ''}
+        <div class="platform-note">
+          评分和评价只来自站内邻居，不搬运平台数据；这些社区小店在高德、美团上常常没有收录。
+          <a href="${esc(amapUrl(vendor.name))}" target="_blank" rel="noopener">去高德搜「${esc(vendor.name)}」</a>
         </div>
         <div class="review-list">${reviewsHtml}</div>
       </div>
@@ -1546,6 +1739,9 @@
       if (event.target === els.lightbox) closeLightbox();
     });
 
+    if (els.locBtn) els.locBtn.addEventListener('click', requestLocation);
+    if (els.vendorsLocBtn) els.vendorsLocBtn.addEventListener('click', requestLocation);
+
     els.uploadBtn.addEventListener('click', () => els.fileInput.click());
     els.fileInput.addEventListener('change', (event) => {
       const file = event.target.files && event.target.files[0];
@@ -1636,11 +1832,13 @@
 
   function init() {
     restoreAnalysis();
+    restorePosition();
     bindEvents();
     if (!location.hash) {
       history.replaceState(null, '', '#/home');
     }
     renderRoute();
+    autoLocateIfGranted();
   }
 
   init();

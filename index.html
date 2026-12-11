@@ -57,6 +57,17 @@
       </button>
       <p class="privacy-line">未接入模型时，照片不会离开这台设备。</p>
 
+      <div class="loc-card" id="locCard">
+        <span class="loc-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0z"/><circle cx="12" cy="10" r="2.8"/></svg>
+        </span>
+        <div class="loc-copy">
+          <strong id="locTitle">允许获取你的位置吗？</strong>
+          <p id="locSub">用来按离你远近推荐服务点；位置只在本地计算，不上传、不保存。</p>
+        </div>
+        <button type="button" class="btn primary small loc-btn" id="locBtn">开启定位</button>
+      </div>
+
       <div class="block">
         <div class="section-head">
           <h2>没有坏东西？试试示例</h2>
@@ -75,7 +86,7 @@
 
       <div class="block">
         <div class="section-head">
-          <h2>离得近的便民点</h2>
+          <h2 id="homeVendorsTitle">离你近的便民点</h2>
           <a href="#/vendors">看全部</a>
         </div>
         <div class="vendor-mini-list" id="homeVendors"></div>
@@ -105,7 +116,7 @@
 
       <footer class="footer-note">
         <p>「修哪儿」维形版 · 主流程原型</p>
-        <p>服务点信息来自 2026 年 12 月殷行街道实地收集；评分、评价与距离为演示数据。正式上线前请核对营业信息，并征得店家同意。</p>
+        <p>服务点信息来自 2026 年 12 月殷行街道实地收集；距离按登记地址直线估算。评价只来自站内真实记录。正式上线前请核对营业信息，并征得店家同意。</p>
       </footer>
     </section>
 
@@ -142,11 +153,15 @@
           <p id="vendorsSub">按能修的东西、评分和距离简单排了个序。</p>
         </div>
       </div>
+      <div class="loc-inline" id="vendorsLocBar">
+        <span id="vendorsLocText">开启定位，按离你远近排序</span>
+        <button type="button" class="btn ghost small" id="vendorsLocBtn">开启定位</button>
+      </div>
       <div class="filter-row" id="vendorFilters"></div>
       <div class="list-note" id="vendorsNote"></div>
       <div class="vendor-list" id="vendorList"></div>
       <footer class="footer-note compact">
-        <p>距离为演示参考值；营业时间以现场为准，去之前建议先打电话。</p>
+        <p>距离按登记地址直线估算，可能有几百米误差；营业时间以现场为准，去之前建议先打电话。</p>
       </footer>
     </section>
 
