@@ -426,7 +426,8 @@
           resolve(null);
           return;
         }
-        const ratingNum = best.biz_ext ? Number(best.biz_ext.rating) : NaN;
+        const rawRating = best.rating != null ? best.rating : (best.biz_ext ? best.biz_ext.rating : null);
+        const ratingNum = Number(rawRating);
         resolve({
           name: best.name || '',
           rating: Number.isFinite(ratingNum) && ratingNum > 0 ? Math.round(ratingNum * 10) / 10 : null,
