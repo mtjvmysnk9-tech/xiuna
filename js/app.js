@@ -286,6 +286,193 @@
     return distanceMeters([state.position.lng, state.position.lat], vendor.coord);
   }
 
+  /* ---------- amap: public POI rating ---------- */
+
+  const AMAP_CACHE_KEY = 'xiuna.amap.v1';
+  const AMAP_TTL = 7 * 24 * 60 * 60 * 1000;
+
+  let amapLoader = null;
+
+  function loadAmap() {
+    if (amapLoader) return amapLoader;
+    amapLoader = new Promise((resolve, reject) => {
+      const key = window.XIUNA_AMAP_KEY;
+      const securityJsCode = window.XIUNA_AMAP_SECURITY;
+      if (!key || !securityJsCode) {
+        reject(new Error('amap config missing'));
+        return;
+      }
+      window._AMapSecurityConfig = { securityJsCode };
+      const script = document.createElement('script');
+      script.src = `https://webapi.amap.com/maps?v=2.0&key=${encodeURIComponent(key)}&plugin=AMap.PlaceSearch`;
+      script.async = true;
+      script.onload = () => {
+        if (window.AMap && window.AMap.PlaceSearch) resolve(window.AMap);
+        else reject(new Error('AMap unavailable'));
+      };
+      script.onerror = () => reject(new Error('AMap load failed'));
+      document.head.appendChild(script);
+    }).catch((err) => {
+      amapLoader = null;
+      throw err;
+    });
+    return amapLoader;
+  }
+
+  function wgs84ToGcj02(lng, lat) {
+    const PI = Math.PI;
+    const a = 6378245.0;
+    const ee = 0.00669342162296594323;
+    if (lng < 72.004 || lng > 137.8347 || lat < 0.8293 || lat > 55.8271) return [lng, lat];
+    const transformLat = (x, y) => {
+      let ret = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+      ret += (20.0 * Math.sin(6.0 * x * PI) + 20.0 * Math.sin(2.0 * x * PI)) * 2.0 / 3.0;
+      ret += (20.0 * Math.sin(y * PI) + 40.0 * Math.sin(y / 3.0 * PI)) * 2.0 / 3.0;
+      ret += (160.0 * Math.sin(y / 12.0 * PI) + 320 * Math.sin(y * PI / 30.0)) * 2.0 / 3.0;
+      return ret;
+    };
+    const transformLng = (x, y) => {
+      let ret = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+      ret += (20.0 * Math.sin(6.0 * x * PI) + 20.0 * Math.sin(2.0 * x * PI)) * 2.0 / 3.0;
+      ret += (20.0 * Math.sin(x * PI) + 40.0 * Math.sin(x / 3.0 * PI)) * 2.0 / 3.0;
+      ret += (150.0 * Math.sin(x / 12.0 * PI) + 300.0 * Math.sin(x / 30.0 * PI)) * 2.0 / 3.0;
+      return ret;
+    };
+    let dLat = transformLat(lng - 105.0, lat - 35.0);
+    let dLng = transformLng(lng - 105.0, lat - 35.0);
+    const radLat = lat / 180.0 * PI;
+    let magic = Math.sin(radLat);
+    magic = 1 - ee * magic * magic;
+    const sqrtMagic = Math.sqrt(magic);
+    dLat = (dLat * 180.0) / ((a * (1 - ee)) / (magic * sqrtMagic) * PI);
+    dLng = (dLng * 180.0) / (a / sqrtMagic * Math.cos(radLat) * PI);
+    return [lng + dLng, lat + dLat];
+  }
+
+  function parseAmapLocation(loc) {
+    const m = String(loc || '').match(/^([\d.]+),([\d.]+)$/);
+    return m ? [Number(m[1]), Number(m[2])] : null;
+  }
+
+  function readAmapCache() {
+    try {
+      const data = JSON.parse(localStorage.getItem(AMAP_CACHE_KEY) || '{}');
+      return data && typeof data === 'object' ? data : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function writeAmapCache(cache) {
+    try {
+      localStorage.setItem(AMAP_CACHE_KEY, JSON.stringify(cache));
+    } catch (e) { /* 容量满或隐私模式，忽略 */ }
+  }
+
+  function amapCacheGet(vendorId) {
+    const hit = readAmapCache()[vendorId];
+    if (!hit || Date.now() - hit.t > AMAP_TTL) return undefined;
+    return hit.d;
+  }
+
+  function amapCacheSet(vendorId, data) {
+    const cache = readAmapCache();
+    cache[vendorId] = { t: Date.now(), d: data };
+    writeAmapCache(cache);
+  }
+
+  function fetchAmapPoi(vendor) {
+    const cached = amapCacheGet(vendor.id);
+    if (cached !== undefined) return Promise.resolve(cached);
+    return loadAmap().then((AMap) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('amap timeout')), 10000);
+      const search = new AMap.PlaceSearch({
+        city: '上海',
+        citylimit: true,
+        pageSize: 10,
+        extensions: 'all'
+      });
+      search.search(vendor.name, (status, result) => {
+        clearTimeout(timer);
+        if (status !== 'complete' || !result || !result.poiList || !result.poiList.pois) {
+          resolve(null);
+          return;
+        }
+        const anchor = vendor.coord ? wgs84ToGcj02(vendor.coord[0], vendor.coord[1]) : null;
+        const vendorName = String(vendor.name || '').replace(/\s+/g, '');
+        let best = null;
+        let bestDist = Infinity;
+        result.poiList.pois.forEach((poi) => {
+          const loc = parseAmapLocation(poi.location);
+          if (!loc || !anchor) return;
+          const dist = distanceMeters(anchor, loc);
+          if (dist > 1200) return;
+          const poiName = String(poi.name || '').replace(/\s+/g, '');
+          if (!poiName || !(poiName.includes(vendorName) || vendorName.includes(poiName))) return;
+          if (dist < bestDist) {
+            best = poi;
+            bestDist = dist;
+          }
+        });
+        if (!best) {
+          resolve(null);
+          return;
+        }
+        const ratingNum = best.biz_ext ? Number(best.biz_ext.rating) : NaN;
+        resolve({
+          name: best.name || '',
+          rating: Number.isFinite(ratingNum) && ratingNum > 0 ? Math.round(ratingNum * 10) / 10 : null,
+          location: best.location || ''
+        });
+      });
+    })).then((data) => {
+      amapCacheSet(vendor.id, data);
+      return data;
+    });
+  }
+
+  function amapMarkerUrl(vendor, data) {
+    if (data && data.location) {
+      return `https://uri.amap.com/marker?position=${encodeURIComponent(data.location)}&name=${encodeURIComponent(vendor.name)}&src=xiuna&callnative=1`;
+    }
+    return `https://uri.amap.com/search?keyword=${encodeURIComponent(vendor.mapQuery || vendor.name)}&city=${encodeURIComponent('上海')}&src=xiuna&callnative=1`;
+  }
+
+  function hydrateAmapBadge(vendor, slot) {
+    if (!slot) return;
+    fetchAmapPoi(vendor).then((data) => {
+      if (!slot.isConnected) return;
+      if (!data) {
+        slot.hidden = false;
+        slot.innerHTML = '<span class="amap-miss">高德地图暂未收录这家店</span>';
+        return;
+      }
+      if (data.rating == null) {
+        slot.hidden = false;
+        slot.innerHTML = `<a class="amap-miss" href="${esc(amapMarkerUrl(vendor, data))}" target="_blank" rel="noopener">高德已收录 · 暂无评分</a>`;
+        return;
+      }
+      slot.hidden = false;
+      slot.innerHTML = `<a class="amap-badge" href="${esc(amapMarkerUrl(vendor, data))}" target="_blank" rel="noopener">${icon('pin', 13)}高德评分 ★ ${data.rating.toFixed(1)} · 在高德看</a>`;
+    }).catch(() => {
+      if (!slot.isConnected) return;
+      slot.hidden = false;
+      slot.innerHTML = '<span class="amap-miss">高德评分暂时没查到</span>';
+    });
+  }
+
+  function hydrateAmapList(list) {
+    list.forEach((vendor) => {
+      const slot = $(`.amap-inline[data-amap="${vendor.id}"]`, els.vendorList);
+      if (!slot) return;
+      fetchAmapPoi(vendor).then((data) => {
+        if (!slot.isConnected || !data || data.rating == null) return;
+        slot.hidden = false;
+        slot.innerHTML = `<a class="amap-inline-link" href="${esc(amapMarkerUrl(vendor, data))}" target="_blank" rel="noopener">${icon('pin', 12)}高德 ★ ${data.rating.toFixed(1)}</a>`;
+      }).catch(() => {});
+    });
+  }
+
   function starString(value) {
     const n = Math.max(0, Math.min(5, Math.round(value)));
     return '★'.repeat(n) + '☆'.repeat(5 - n);
@@ -1198,6 +1385,7 @@
                   ? `<span class="star-score">★ ${rating.avg.toFixed(1)}</span><span>${rating.count} 条评价</span>`
                   : '<span class="no-score">暂无评价</span>'}
                 ${dist != null ? `<span>${fmtDist(dist)} · 步行约 ${walkMin(dist)} 分钟</span>` : ''}
+                <span class="amap-inline" data-amap="${v.id}" hidden></span>
               </div>
               <div class="tag-row">
                 ${ordered.map((t) => `<span class="tag ${matches.includes(t) ? 'matched' : ''}">${esc(t)}</span>`).join('')}
@@ -1211,6 +1399,8 @@
         </article>
       `;
     }).join('');
+
+    hydrateAmapList(list);
   }
 
   /* ---------- render: vendor detail ---------- */
@@ -1303,6 +1493,7 @@
             ? `<span class="big-star">★ ${rating.avg.toFixed(1)}</span><span>${rating.count} 条评价</span>`
             : '<span class="no-score">暂无邻里评价</span>'}
           <span class="open-state ${open.cls}">${esc(open.text)}</span>
+          <span class="amap-inline" id="amapSlot" hidden></span>
         </div>
         <div class="tag-row">
           ${vendor.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}
@@ -1370,7 +1561,7 @@
           </div>
         ` : ''}
         <div class="platform-note">
-          评分和评价只来自站内邻居，不搬运平台数据；这些社区小店在高德、美团上常常没有收录。
+          站内评价只来自邻居，不搬运平台评价文字；高德评分来自高德地图公开数据，收录了才会显示。
           <a href="${esc(amapUrl(vendor.name))}" target="_blank" rel="noopener">去高德搜「${esc(vendor.name)}」</a>
         </div>
         <div class="review-list">${reviewsHtml}</div>
@@ -1381,6 +1572,8 @@
         <a class="btn primary" href="tel:${esc(vendor.phone)}" data-action="call" data-vendor="${vendor.id}">${icon('phone', 18)}打电话</a>
       </div>
     `;
+
+    hydrateAmapBadge(vendor, $('#amapSlot', els.viewVendor));
   }
 
   /* ---------- render: review ---------- */
