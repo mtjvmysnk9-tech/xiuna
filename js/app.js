@@ -268,9 +268,8 @@
     const cloud = state.cloudReviews
       .filter((r) => r.vendorId === vendorId)
       .map((r) => (mineIds.has(r.id) ? Object.assign({}, r, { mine: true }) : r));
-    const cloudIds = new Set(cloud.map((r) => r.id));
-    const local = getUserReviews().filter((r) => r.vendorId === vendorId && !cloudIds.has(r.id));
-    return cloud.concat(local);
+    if (cloudEnabled()) return cloud;
+    return cloud.concat(getUserReviews().filter((r) => r.vendorId === vendorId));
   }
 
   function ratingInfo(vendorId) {
@@ -385,6 +384,7 @@
     if (cloud) {
       return Object.assign({}, cloud, { mine: getMyReviewIds().has(id) });
     }
+    if (cloudEnabled()) return null;
     return getUserReviews().find((r) => r.id === id) || null;
   }
 
