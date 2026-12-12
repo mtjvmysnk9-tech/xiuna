@@ -6,6 +6,7 @@
   const RECORDS_KEY = 'xiuna.records.v1';
   const SESSION_KEY = 'xiuna.analysis.v1';
   const POSITION_KEY = 'xiuna.position.v1';
+  const MY_REVIEWS_KEY = 'xiuna.myreviews.v1';
   const MAX_FILE_MB = 20;
 
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -83,7 +84,9 @@
     pendingRecordId: '',
     overlayCount: 0,
     position: null,
-    locStatus: 'idle'
+    locStatus: 'idle',
+    cloudReviews: [],
+    cloudStatus: 'idle'
   };
 
   const ICONS = {
@@ -261,7 +264,13 @@
   }
 
   function allReviewsFor(vendorId) {
-    return getUserReviews().filter((r) => r.vendorId === vendorId);
+    const mineIds = getMyReviewIds();
+    const cloud = state.cloudReviews
+      .filter((r) => r.vendorId === vendorId)
+      .map((r) => (mineIds.has(r.id) ? Object.assign({}, r, { mine: true }) : r));
+    const cloudIds = new Set(cloud.map((r) => r.id));
+    const local = getUserReviews().filter((r) => r.vendorId === vendorId && !cloudIds.has(r.id));
+    return cloud.concat(local);
   }
 
   function ratingInfo(vendorId) {
@@ -269,6 +278,120 @@
     if (!reviews.length) return { avg: 0, count: 0 };
     const sum = reviews.reduce((acc, r) => acc + Number(r.rating || 0), 0);
     return { avg: sum / reviews.length, count: reviews.length };
+  }
+
+  function reviewTime(review) {
+    if (typeof review.date === 'number') return review.date;
+    const parsed = Date.parse(review.date);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  /* ---------- supabase: shared reviews ---------- */
+
+  function cloudEnabled() {
+    return Boolean(window.XIUNA_SUPABASE_URL && window.XIUNA_SUPABASE_ANON_KEY);
+  }
+
+  function cloudUrl(path) {
+    return String(window.XIUNA_SUPABASE_URL).replace(/\/+$/, '') + path;
+  }
+
+  function cloudHeaders(extra) {
+    const key = String(window.XIUNA_SUPABASE_ANON_KEY);
+    const headers = {
+      apikey: key,
+      'Content-Type': 'application/json'
+    };
+    if (key.split('.').length === 3) headers.Authorization = 'Bearer ' + key;
+    return Object.assign(headers, extra || {});
+  }
+
+  function getMyReviewIds() {
+    try {
+      const list = JSON.parse(localStorage.getItem(MY_REVIEWS_KEY) || '[]');
+      return new Set(Array.isArray(list) ? list : []);
+    } catch (e) {
+      return new Set();
+    }
+  }
+
+  function rememberMyReview(id) {
+    const ids = getMyReviewIds();
+    ids.add(id);
+    saveJSON(MY_REVIEWS_KEY, Array.from(ids));
+  }
+
+  function normalizeCloudReview(row) {
+    if (!row || !row.id || !row.vendor_id) return null;
+    return {
+      id: row.id,
+      vendorId: row.vendor_id,
+      name: row.name || '匿名邻居',
+      rating: Math.max(1, Math.min(5, Number(row.rating) || 0)),
+      date: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
+      text: row.text || '',
+      tags: Array.isArray(row.tags) ? row.tags : [],
+      cost: row.cost == null ? '' : row.cost,
+      mine: false
+    };
+  }
+
+  function loadCloudReviews() {
+    if (!cloudEnabled()) {
+      state.cloudStatus = 'disabled';
+      return Promise.resolve();
+    }
+    state.cloudStatus = 'loading';
+    return fetch(cloudUrl('/rest/v1/reviews?select=id,vendor_id,name,rating,text,tags,cost,created_at&order=created_at.desc&limit=1000'), {
+      headers: cloudHeaders()
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then((rows) => {
+        state.cloudReviews = (Array.isArray(rows) ? rows : []).map(normalizeCloudReview).filter(Boolean);
+        state.cloudStatus = 'ready';
+        refreshReviewViews();
+      })
+      .catch(() => {
+        state.cloudReviews = [];
+        state.cloudStatus = 'error';
+        refreshReviewViews();
+      });
+  }
+
+  function postCloudReview(payload) {
+    return fetch(cloudUrl('/rest/v1/reviews'), {
+      method: 'POST',
+      headers: cloudHeaders({ Prefer: 'return=representation' }),
+      body: JSON.stringify(payload)
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then((rows) => {
+        const review = normalizeCloudReview(Array.isArray(rows) ? rows[0] : rows);
+        if (!review) throw new Error('bad response');
+        rememberMyReview(review.id);
+        state.cloudReviews.unshift(review);
+        return review;
+      });
+  }
+
+  function findReviewById(id) {
+    const cloud = state.cloudReviews.find((r) => r.id === id);
+    if (cloud) {
+      return Object.assign({}, cloud, { mine: getMyReviewIds().has(id) });
+    }
+    return getUserReviews().find((r) => r.id === id) || null;
+  }
+
+  function refreshReviewViews() {
+    if (state.currentRoute === 'home') renderHome();
+    else if (state.currentRoute === 'vendors') renderVendors(parseHash().params);
+    else if (state.currentRoute === 'vendor') renderVendor(parseHash().parts[1]);
   }
 
   function distanceMeters(a, b) {
@@ -1420,7 +1543,7 @@
       location.replace('#/home');
       return;
     }
-    const reviews = allReviewsFor(vendor.id).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const reviews = allReviewsFor(vendor.id).slice().sort((a, b) => reviewTime(b) - reviewTime(a));
     const rating = ratingInfo(vendor.id);
     const dist = distanceTo(vendor);
     const open = openInfo(vendor);
@@ -1635,8 +1758,15 @@
           <input type="number" id="reviewCost" min="0" max="99999" step="1" inputmode="numeric" placeholder="例如 15">
         </label>
 
+        <label class="field">
+          <span class="field-label">怎么称呼你？（选填）</span>
+          <input type="text" id="reviewName" maxlength="12" placeholder="留空会显示“匿名邻居”">
+        </label>
+
         <button type="button" class="btn primary wide" id="submitReview">发布评价</button>
-        <p class="fine-print">评价保存在本机，用来演示“新评价给下一个人看”的闭环。</p>
+        <p class="fine-print">${cloudEnabled()
+          ? '评价会公开发布，别人在自己的手机上也能看到。请勿填写隐私信息。'
+          : '评价保存在本机，用来演示“新评价给下一个人看”的闭环。'}</p>
       </div>
     `;
 
@@ -1677,56 +1807,86 @@
     }
     const text = $('#reviewText', els.viewReview).value.trim();
     const costRaw = $('#reviewCost', els.viewReview).value.trim();
-    const cost = costRaw ? Math.max(0, Math.round(Number(costRaw))) : '';
+    const cost = costRaw ? Math.max(0, Math.round(Number(costRaw))) : null;
     if (costRaw && !Number.isFinite(Number(costRaw))) {
       toast('花费填数字就好');
       return;
     }
+    const nameRaw = $('#reviewName', els.viewReview).value.trim();
+    const author = nameRaw.slice(0, 12) || '匿名邻居';
 
     const review = {
       id: uid('u'),
       vendorId: vendor.id,
-      name: '我',
+      name: author,
       rating: state.reviewRating,
       date: todayISO(),
       text: text || '修好了，记录一下。',
       tags: Array.from(state.reviewTags),
-      cost: cost === 0 ? 0 : cost,
+      cost: cost == null ? '' : cost,
       mine: true
     };
+
+    const finish = (saved) => {
+      const records = getRecords();
+      let record = records.find((r) => r.id === state.pendingRecordId) || null;
+      if (!record) {
+        record = records
+          .filter((r) => r.vendorId === vendor.id && r.status !== 'reviewed')
+          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0] || null;
+      }
+      if (!record) {
+        record = {
+          id: uid('r'),
+          vendorId: vendor.id,
+          item: state.analysis && state.analysis.item ? state.analysis.item : '到店维修',
+          status: 'reviewed',
+          createdAt: Date.now()
+        };
+        records.push(record);
+      }
+      record.status = 'reviewed';
+      record.reviewId = saved.id;
+      record.reviewedAt = Date.now();
+      saveRecords(records);
+      location.replace(`#/success/${saved.id}`);
+    };
+
+    if (cloudEnabled()) {
+      const btn = $('#submitReview', els.viewReview);
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '发布中…';
+      }
+      postCloudReview({
+        vendor_id: vendor.id,
+        name: author,
+        rating: state.reviewRating,
+        text: review.text,
+        tags: review.tags,
+        cost: cost
+      })
+        .then(finish)
+        .catch(() => {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = '发布评价';
+          }
+          toast('网络没连上，评价还没发出去，再点一次');
+        });
+      return;
+    }
+
     const reviews = getUserReviews();
     reviews.unshift(review);
     saveUserReviews(reviews);
-
-    const records = getRecords();
-    let record = records.find((r) => r.id === state.pendingRecordId) || null;
-    if (!record) {
-      record = records
-        .filter((r) => r.vendorId === vendor.id && r.status !== 'reviewed')
-        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0] || null;
-    }
-    if (!record) {
-      record = {
-        id: uid('r'),
-        vendorId: vendor.id,
-        item: state.analysis && state.analysis.item ? state.analysis.item : '到店维修',
-        status: 'reviewed',
-        createdAt: Date.now()
-      };
-      records.push(record);
-    }
-    record.status = 'reviewed';
-    record.reviewId = review.id;
-    record.reviewedAt = Date.now();
-    saveRecords(records);
-
-    location.replace(`#/success/${review.id}`);
+    finish(review);
   }
 
   /* ---------- render: success ---------- */
 
   function renderSuccess(reviewId) {
-    const review = getUserReviews().find((r) => r.id === reviewId);
+    const review = findReviewById(reviewId);
     const vendor = review ? vendorById(review.vendorId) : null;
     if (!review || !vendor) {
       location.replace('#/home');
@@ -1736,11 +1896,13 @@
       <div class="success-wrap">
         <div class="success-check">${icon('check', 42)}</div>
         <h1>评价已发布</h1>
-        <p>下一位打开「${esc(vendor.name)}」的邻居，会先看到你的评价。</p>
+        <p>${cloudEnabled()
+          ? '评价已公开发布，别人在自己的手机上也能看到。'
+          : `下一位打开「${esc(vendor.name)}」的邻居，会先看到你的评价。`}</p>
         <div class="review-preview">
           <div class="review-head">
-            <div class="avatar">我</div>
-            <div><strong>我<span class="mine-badge">刚刚</span></strong><time>${formatDate(review.date)}</time></div>
+            <div class="avatar">${esc((review.name || '邻')[0])}</div>
+            <div><strong>${esc(review.name || '邻居')}<span class="mine-badge">刚刚</span></strong><time>${formatDate(review.date)}</time></div>
             <div class="review-stars">${'★'.repeat(review.rating)}${'☆'.repeat(5 - review.rating)}</div>
           </div>
           <p>${esc(review.text)}</p>
@@ -2041,6 +2203,7 @@
     }
     renderRoute();
     autoLocateIfGranted();
+    loadCloudReviews();
   }
 
   init();
