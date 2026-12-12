@@ -5,12 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>修哪儿 · 社区便民维修</title>
 <meta name="description" content="拍张照，让 AI 先看看能不能修、大概多少钱，再带你找到附近能修的师傅。">
-<meta name="theme-color" content="#f4f1ea">
-<link rel="stylesheet" href="css/style.css?v=20261213">
+<meta name="theme-color" content="#0091ff">
+<link rel="stylesheet" href="css/style.css?v=20261213b">
 </head>
 <body>
-<div class="bg-grid" aria-hidden="true"></div>
-
 <div class="app" id="app">
   <header class="topbar">
     <button class="icon-btn back-btn" id="backBtn" type="button" aria-label="返回" hidden>
@@ -19,8 +17,8 @@
     <a class="brand" href="#/home" aria-label="修哪儿首页">
       <span class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 32 32" width="30" height="30" fill="none">
-          <rect x="1.5" y="1.5" width="29" height="29" rx="9" fill="#0e5b4a"/>
-          <path d="M20.9 9.2a5.4 5.4 0 0 0-6.6 6.9L8.6 21.8a1.9 1.9 0 0 0 2.7 2.7l5.7-5.7a5.4 5.4 0 0 0 6.9-6.6l-3.1 3.1-2.4-.6-.6-2.4 3.1-3.1z" fill="#fdfaf3"/>
+          <rect x="1.5" y="1.5" width="29" height="29" rx="9" fill="#0091ff"/>
+          <path d="M20.9 9.2a5.4 5.4 0 0 0-6.6 6.9L8.6 21.8a1.9 1.9 0 0 0 2.7 2.7l5.7-5.7a5.4 5.4 0 0 0 6.9-6.6l-3.1 3.1-2.4-.6-.6-2.4 3.1-3.1z" fill="#ffffff"/>
         </svg>
       </span>
       <span class="brand-text">
@@ -36,9 +34,18 @@
   <main id="main">
     <section class="view" id="view-home">
       <div class="hero">
-        <div class="eyebrow"><span class="pulse-dot"></span>坏了别扔，先问一句</div>
-        <h1>拍张照，<br>看看还能<span class="mark">不能修</span>。</h1>
-        <p class="hero-sub">AI 先给个判断和大概价钱，再带你找到附近能修的师傅。</p>
+        <a class="map-search" href="#/vendors" aria-label="查看附近便民维修点">
+          <span class="ms-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+          </span>
+          <span class="ms-text">搜维修点：修鞋 · 拉链 · 伞骨 · 配钥匙</span>
+          <span class="ms-go">查找</span>
+        </a>
+        <div class="hero-copy">
+          <span class="eyebrow"><span class="pulse-dot"></span>殷行街道 · 便民维修</span>
+          <h1>拍张照，看看<span class="mark">能不能修</span></h1>
+          <p class="hero-sub">AI 先给个判断和大概价钱，再按距离带你找到附近能修的师傅。</p>
+        </div>
       </div>
 
       <button class="upload-card" id="uploadBtn" type="button">
@@ -280,7 +287,7 @@
   window.XIUNA_SUPABASE_URL = 'https://adlxheputfzuuwcbmsqh.supabase.co';
   window.XIUNA_SUPABASE_ANON_KEY = 'sb_publishable_HXs4stI1eGZl3MjD-kSfcg_RAiyXGb-';
 </script>
-<script src="js/data.js?v=20261213"></script>
-<script src="js/app.js?v=20261213"></script>
+<script src="js/data.js?v=20261213b"></script>
+<script src="js/app.js?v=20261213b"></script>
 </body>
 </html>

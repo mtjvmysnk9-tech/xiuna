@@ -1340,7 +1340,7 @@
 
     const photo = state.photo
       ? `<img src="${esc(state.photo)}" alt="待维修物品">`
-      : `<div style="height:100%;display:grid;place-items:center;color:#8aa199">${icon('camera', 38)}</div>`;
+      : `<div style="height:100%;display:grid;place-items:center;color:#a9aeb8">${icon('camera', 38)}</div>`;
 
     els.viewResult.innerHTML = `
       <div class="result-wrap">
@@ -1414,7 +1414,7 @@
   function renderErrorResult() {
     const photo = state.photo
       ? `<img src="${esc(state.photo)}" alt="待维修物品">`
-      : `<div style="height:100%;display:grid;place-items:center;color:#8aa199">${icon('camera', 38)}</div>`;
+      : `<div style="height:100%;display:grid;place-items:center;color:#a9aeb8">${icon('camera', 38)}</div>`;
     els.viewResult.innerHTML = `
       <div class="result-wrap">
         <div class="result-photo">
